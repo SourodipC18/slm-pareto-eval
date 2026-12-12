@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from data_pipeline.schemas import build_json_task_registry, build_sql_task_registry
+from training.eval_callback import build_hf_eval_callback, evaluate_unseen_val_schemas
 from training.formatting import make_completion_only_example
 from verifier.models import JsonTaskSpec, SqlTaskSpec
 
@@ -69,7 +70,17 @@ def run_qlora_sft(config_path: Path, dry_run: bool = False) -> dict[str, Any]:
     sft_rows = load_jsonl_rows(Path(cfg["train_file"]))
     mask_stats = verify_completion_only_masking(sft_rows)
     if dry_run:
-        return {"mode": "dry_run", "config": cfg["model_name"], "masking": mask_stats}
+        val_check = evaluate_unseen_val_schemas(
+            lambda _prompt, task: (
+                task.gold_sql if isinstance(task, SqlTaskSpec) else json.dumps(task.gold_json)
+            )
+        )
+        return {
+            "mode": "dry_run",
+            "config": cfg["model_name"],
+            "masking": mask_stats,
+            "val_gate_smoke": val_check,
+        }
 
     try:
         import torch
@@ -132,6 +143,7 @@ def run_qlora_sft(config_path: Path, dry_run: bool = False) -> dict[str, Any]:
         bf16=True,
     )
 
+    eval_cb = build_hf_eval_callback(tokenizer, eval_every_steps=tcfg["eval_steps"])
     trainer = SFTTrainer(
         model=model,
         args=sft_args,
@@ -139,6 +151,7 @@ def run_qlora_sft(config_path: Path, dry_run: bool = False) -> dict[str, Any]:
         peft_config=peft_config,
         data_collator=collator,
         processing_class=tokenizer,
+        callbacks=[eval_cb],
     )
     trainer.train()
     trainer.save_model(cfg["output_dir"])

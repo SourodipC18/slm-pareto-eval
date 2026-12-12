@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from data_pipeline.schemas import build_json_task_registry, build_sql_task_registry
+from training.eval_callback import build_hf_eval_callback
 from training.formatting import build_chat_messages, render_chatml
 from training.rewards import grpo_unified_reward_func
 from verifier.models import JsonTaskSpec, SqlTaskSpec
@@ -107,12 +108,14 @@ def run_grpo(config_path: Path, dry_run: bool = False) -> dict[str, Any]:
         save_steps=gcfg["save_steps"],
         bf16=True,
     )
+    eval_cb = build_hf_eval_callback(tokenizer, eval_every_steps=gcfg["save_steps"])
     trainer = GRPOTrainer(
         model=model,
         reward_funcs=_reward_fn,
         args=grpo_args,
         train_dataset=hf_dataset,
         processing_class=tokenizer,
+        callbacks=[eval_cb],
     )
     trainer.train()
     trainer.save_model(cfg["output_dir"])
