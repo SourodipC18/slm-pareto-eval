@@ -1,0 +1,38 @@
+model_name: Qwen/Qwen2.5-3B-Instruct
+train_file: data/splits/sft_train.jsonl
+val_tasks_file: data/splits/tasks_val.jsonl
+output_dir: checkpoints/sft_qwen25_3b
+
+quantization:
+  load_in_4bit: true
+  bnb_4bit_quant_type: nf4
+  bnb_4bit_use_double_quant: true
+  bnb_4bit_compute_dtype: bfloat16
+
+lora:
+  r: 32
+  lora_alpha: 64
+  lora_dropout: 0.05
+  bias: none
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+training:
+  num_train_epochs: 3
+  per_device_train_batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 2.0e-4
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.05
+  max_seq_length: 2048
+  completion_only_loss: true
+  logging_steps: 5
+  eval_steps: 25
+  save_merged_weights: false
+  min_val_gain_pp: 20.0
