@@ -1,0 +1,45 @@
+{
+  "schema_disjoint": true,
+  "schemas_by_split": {
+    "train": [
+      "ecommerce_orders",
+      "hotel_booking_v1",
+      "mobility_nyc",
+      "saas_billing",
+      "saas_invoice_v1"
+    ],
+    "val": [
+      "incident_sla_v1",
+      "logistics_fleet"
+    ],
+    "test": [
+      "airport_ground",
+      "fintech_ledger",
+      "fintech_settlement_v1"
+    ]
+  },
+  "counts": {
+    "sql_train": 7,
+    "sql_val": 2,
+    "sql_test": 4,
+    "json_train": 2,
+    "json_val": 2,
+    "json_test": 2,
+    "hard_negative_pairs": 9
+  },
+  "distillation_stats": {
+    "total_candidates_evaluated": 27,
+    "rejected_candidates": 18,
+    "accepted_sft_examples": 9,
+    "sft_verifier_pass_rate": 1.0
+  },
+  "checksums_sha256": {
+    "tasks_train.jsonl": "7372f5eb20e4240c41bdcc150f94755bbb8f85a64a8ff7607d1311ad03c671c9",
+    "tasks_val.jsonl": "a34178a4e8b971e368ba15dbf07b51623a6ec31bc178e5dd37d293cde802488d",
+    "tasks_test.jsonl": "6043a674d68b337af55f9271ab91c57aaa140dc41d77eae05c50d8fa5c77185e",
+    "sft_train.jsonl": "5a9d93e70ae41e84f7c739f600cacd67e27e17b6be3c807858fe6a02bfe32bc4",
+    "sft_train.parquet": "670a33bf7a60cba786ce9b032c2a7a8fd15feaf7874d2f06c081d6733a92583e",
+    "hard_negatives.jsonl": "880b3c239c2e6d8a66019ccd2aff37fbabe040bdf0cb35416f05a6837f481403",
+    "hard_negatives.parquet": "41b2244639880d09c05c9673f2af5a976f4b4e13aa7e89bcdde1d694b20a0eb2"
+  }
+}
