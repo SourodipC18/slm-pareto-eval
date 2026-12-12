@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+data/splits/*.parquet
+data/splits/*.jsonl
+artifacts/*.jsonl
+artifacts/*.db
+checkpoints/
+.env
