@@ -1,13 +1,14 @@
 """Phase 4 tests: FSM grammar generation, cost/Pareto math, and multi-stage eval harness."""
 
 import json
+import sqlite3
 from pathlib import Path
 
 from data_pipeline.schemas import build_json_task_registry, build_sql_task_registry
 from eval.cost_model import estimate_cost_per_1m_tokens, mark_pareto_frontier
 from eval.export_artifacts import export_vercel_lab_bundle
 from eval.grammar import SQL_SELECT_GBNF, build_decoding_constraint
-from eval.harness import run_evaluation_harness
+from eval.harness import load_endpoints_config, run_evaluation_harness
 
 
 def test_grammar_and_cost_model() -> None:
@@ -56,3 +57,13 @@ def test_eval_harness_and_export(tmp_path: Path) -> None:
     payload = json.loads(export_file.read_text(encoding="utf-8"))
     assert len(payload["sql_tasks"]) == 4
     assert len(payload["json_tasks"]) == 2
+
+    # Verify relational SQLite trace persistence & endpoints YAML loader
+    conn = sqlite3.connect(artifacts_dir / "eval_traces.db")
+    count = conn.execute("SELECT COUNT(*) FROM eval_traces;").fetchone()[0]
+    conn.close()
+    assert count == summary["total_traces"]
+
+    endpoints = load_endpoints_config(Path("configs/endpoints.example.yaml"))
+    assert len(endpoints) == 4
+    assert endpoints[1].decoding_mode == "fsm_grammar"

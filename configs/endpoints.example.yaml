@@ -1,0 +1,31 @@
+# Example live serving endpoints for Phase 4 vLLM (xgrammar) / llama.cpp / Frontier evaluation
+# Run: python -m eval.harness --endpoints-config configs/endpoints.example.yaml
+
+endpoints:
+  - model_label: Qwen2.5-3B (Zero-Shot)
+    stage: Base
+    quantization: FP16
+    decoding_mode: unconstrained
+    endpoint_url: http://localhost:8001/v1
+    model_id: Qwen/Qwen2.5-3B-Instruct
+
+  - model_label: Qwen2.5-3B + FSM Grammar
+    stage: Base+FSM
+    quantization: AWQ-4bit
+    decoding_mode: fsm_grammar
+    endpoint_url: http://localhost:8002/v1
+    model_id: checkpoints/awq_4bit
+
+  - model_label: Qwen2.5-3B GRPO + FSM (AWQ)
+    stage: GRPO+FSM
+    quantization: AWQ-4bit
+    decoding_mode: fsm_grammar
+    endpoint_url: http://localhost:8003/v1
+    model_id: checkpoints/grpo_awq_4bit
+
+  - model_label: Qwen2.5-3B QLoRA + GRPO (GGUF)
+    stage: GRPO
+    quantization: GGUF-Q4_K_M
+    decoding_mode: unconstrained
+    endpoint_url: http://localhost:8080/v1
+    model_id: model-Q4_K_M.gguf

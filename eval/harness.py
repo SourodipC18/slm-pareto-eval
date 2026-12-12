@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import httpx
+import yaml
 
 from data_pipeline.schemas import build_json_task_registry, build_sql_task_registry
 from eval.cost_model import HARDWARE_PROFILES, estimate_cost_per_1m_tokens, mark_pareto_frontier
@@ -170,9 +173,87 @@ def _percentile(values: list[float], p: float) -> float:
     return round(ordered[idx], 2)
 
 
+def load_endpoints_config(config_path: Path) -> list[EvalConfiguration]:
+    """Load live OpenAI-compatible / vLLM / llama.cpp endpoints from YAML."""
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    return [
+        EvalConfiguration(
+            model_label=item["model_label"],
+            stage=item["stage"],
+            quantization=item["quantization"],
+            decoding_mode=item["decoding_mode"],
+            endpoint_url=item.get("endpoint_url"),
+            model_id=item.get("model_id"),
+        )
+        for item in raw.get("endpoints", [])
+    ]
+
+
+def persist_traces_sqlite(traces: list[EvalTrace], db_path: Path) -> None:
+    """Persist evaluation traces into a relational SQLite store (mirrors Phase 5 Postgres schema)."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS eval_traces (
+                prompt_id TEXT NOT NULL,
+                track TEXT NOT NULL,
+                schema_id TEXT NOT NULL,
+                split TEXT NOT NULL,
+                stage TEXT NOT NULL,
+                quantization TEXT NOT NULL,
+                decoding_mode TEXT NOT NULL,
+                raw_output TEXT NOT NULL,
+                verified_pass INTEGER NOT NULL,
+                syntax_valid INTEGER NOT NULL,
+                reward REAL NOT NULL,
+                error_type TEXT NOT NULL,
+                ttft_ms REAL NOT NULL,
+                total_ms REAL NOT NULL,
+                tokens_generated INTEGER NOT NULL,
+                cost_per_1m REAL NOT NULL,
+                PRIMARY KEY (prompt_id, stage, quantization, decoding_mode)
+            );
+            """
+        )
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO eval_traces VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            );
+            """,
+            [
+                (
+                    t.prompt_id,
+                    t.track,
+                    t.schema_id,
+                    t.split,
+                    t.stage,
+                    t.quantization,
+                    t.decoding_mode,
+                    t.raw_output,
+                    int(t.verified_pass),
+                    int(t.syntax_valid),
+                    t.reward,
+                    t.error_type,
+                    t.ttft_ms,
+                    t.total_ms,
+                    t.tokens_generated,
+                    t.cost_per_1m,
+                )
+                for t in traces
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def run_evaluation_harness(
     matrix: list[EvalConfiguration] | None = None,
     artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR,
+    trace_db_path: Path | None = None,
 ) -> dict[str, Any]:
     """Evaluate all stage x quantization x decoding configurations on strictly held-out test schemas."""
     artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -281,6 +362,9 @@ def run_evaluation_harness(
         for tr in traces:
             fh.write(tr.model_dump_json() + "\n")
 
+    db_target = trace_db_path or (artifacts_dir / "eval_traces.db")
+    persist_traces_sqlite(traces, db_target)
+
     summary = {
         "split": "test",
         "schemas_evaluated": sorted({t.schema_id for t in test_tasks}),
@@ -294,5 +378,15 @@ def run_evaluation_harness(
 
 
 if __name__ == "__main__":
-    out = run_evaluation_harness()
+    parser = argparse.ArgumentParser(description="Phase 4 Pareto evaluation harness")
+    parser.add_argument("--endpoints-config", type=Path, default=None)
+    parser.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
+    parser.add_argument("--trace-db", type=Path, default=None)
+    args = parser.parse_args()
+    cfg_matrix = load_endpoints_config(args.endpoints_config) if args.endpoints_config else None
+    out = run_evaluation_harness(
+        matrix=cfg_matrix,
+        artifacts_dir=args.artifacts_dir,
+        trace_db_path=args.trace_db,
+    )
     print(json.dumps(out, indent=2))
