@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Run Phase 1 curation
+        run: uv run python -m data_pipeline.curate
+      - name: Run Phase 4 eval harness
+        run: uv run python -m eval.harness
+      - name: Run pytest suite
+        run: uv run pytest -v
+      - name: Run ruff lint
+        run: uv run ruff check verifier data_pipeline training eval tests
